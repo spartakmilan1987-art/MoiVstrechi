@@ -1,0 +1,203 @@
+package ru.moi.vstrechi
+
+import android.app.*
+import android.content.*
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.*
+
+private val Blue = Color(0xFF245C9A)
+data class Meeting(val id: Long, val client: String, val phone: String, val cemetery: String, val date: String, val time: String, val task: String, val remind: Int)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel("meetings", "Напоминания о встречах", NotificationManager.IMPORTANCE_HIGH)
+        )
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 22)
+        }
+        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Blue)) { CalendarScreen(this) } }
+    }
+}
+
+@Composable
+private fun CalendarScreen(ctx: Context) {
+    val entries = remember { mutableStateListOf<Meeting>().apply { addAll(load(ctx)) } }
+    val now = remember { Calendar.getInstance() }
+    var month by remember { mutableIntStateOf(now.get(Calendar.MONTH)) }
+    var year by remember { mutableIntStateOf(now.get(Calendar.YEAR)) }
+    var selected by remember { mutableStateOf(key(year, month, now.get(Calendar.DAY_OF_MONTH))) }
+    var query by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf(false) }
+    val monthTitle = remember(month, year) {
+        Calendar.getInstance().apply { set(year, month, 1) }.let {
+            SimpleDateFormat("LLLL yyyy", Locale("ru")).format(it.time).replaceFirstChar { c -> c.uppercase() }
+        }
+    }
+    Scaffold(
+        floatingActionButton = { FloatingActionButton(onClick = { editing = true }) { Icon(Icons.Default.Add, "Добавить встречу") } }
+    ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
+            Text("Мои встречи", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(monthTitle, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                        Row {
+                            TextButton(onClick = { if (month == 0) { month = 11; year-- } else month-- }) { Text("‹", fontSize = 24.sp) }
+                            TextButton(onClick = { if (month == 11) { month = 0; year++ } else month++ }) { Text("›", fontSize = 24.sp) }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth()) {
+                        listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach {
+                            Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, color = Color.Gray)
+                        }
+                    }
+                    val cal = Calendar.getInstance().apply { set(year, month, 1) }
+                    val offset = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+                    val count = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                    val rows = (offset + count + 6) / 7
+                    repeat(rows) { r ->
+                        Row(Modifier.fillMaxWidth()) {
+                            repeat(7) { c ->
+                                val day = r * 7 + c - offset + 1
+                                Box(Modifier.weight(1f).height(44.dp).padding(2.dp).then(
+                                    if (day in 1..count) Modifier.clickable { selected = key(year, month, day); query = "" } else Modifier
+                                ), contentAlignment = Alignment.Center) {
+                                    if (day in 1..count) {
+                                        val dateKey = key(year, month, day)
+                                        val active = entries.any { it.date == dateKey }
+                                        Column(Modifier.fillMaxSize().background(if (selected == dateKey) Color(0xFFE5EFFA) else Color.Transparent, RoundedCornerShape(10.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                            Text("$day", color = if (selected == dateKey) Blue else Color.DarkGray, fontWeight = if (selected == dateKey) FontWeight.Bold else FontWeight.Normal)
+                                            if (active) Box(Modifier.size(5.dp).background(Blue, CircleShape))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Поиск по клиенту или кладбищу") }, leadingIcon = { Icon(Icons.Default.Search, null) })
+            Spacer(Modifier.height(8.dp))
+            Text(if (query.isBlank()) "Встречи · ${selected.substring(8,10)}.${selected.substring(5,7)}.${selected.substring(0,4)}" else "Результаты поиска", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            val shown = if (query.isBlank()) entries.filter { it.date == selected }.sortedBy { it.time } else entries.filter { it.client.contains(query, true) || it.cemetery.contains(query, true) }.sortedWith(compareBy<Meeting> { it.date }.thenBy { it.time })
+            if (shown.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Text("Встреч пока нет", color = Color.Gray) }
+            else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
+                items(shown, key = { it.id }) { m ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("${m.client} · ${m.time}", fontWeight = FontWeight.Bold)
+                            if (m.phone.isNotBlank()) Text(m.phone)
+                            if (m.cemetery.isNotBlank()) Text("Кладбище: ${m.cemetery}")
+                            if (m.task.isNotBlank()) Text("Что сделать: ${m.task}")
+                            TextButton(onClick = { entries.remove(m); save(ctx, entries); cancel(ctx, m.id) }) { Text("Удалить", color = Color.Red) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (editing) MeetingEditor(selected, { editing = false }) { m ->
+        entries.removeAll { it.id == m.id }
+        entries.add(m); save(ctx, entries); schedule(ctx, m); editing = false
+    }
+}
+
+@Composable
+private fun MeetingEditor(defaultDate: String, close: () -> Unit, saveMeeting: (Meeting) -> Unit) {
+    var client by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var cemetery by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(defaultDate) }
+    var time by remember { mutableStateOf("10:00") }
+    var task by remember { mutableStateOf("") }
+    var reminder by remember { mutableIntStateOf(60) }
+    AlertDialog(onDismissRequest = close, title = { Text("Новая встреча") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(client, { client = it }, label = { Text("Имя клиента *") })
+            OutlinedTextField(phone, { phone = it }, label = { Text("Телефон") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+            OutlinedTextField(cemetery, { cemetery = it }, label = { Text("Кладбище") })
+            OutlinedTextField(date, { date = it }, label = { Text("Дата ГГГГ-ММ-ДД") })
+            OutlinedTextField(time, { time = it }, label = { Text("Время ЧЧ:ММ") })
+            OutlinedTextField(task, { task = it }, label = { Text("Что нужно сделать / померить") }, minLines = 2)
+            Text("Напомнить заранее")
+            listOf(15, 60, 1440, 0).forEach { n ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(reminder == n, { reminder = n })
+                    Text(when(n) { 15 -> "За 15 минут"; 60 -> "За 1 час"; 1440 -> "За 1 день"; else -> "В момент встречи" })
+                }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = {
+        if (client.isNotBlank() && validDate(date) && validTime(time)) saveMeeting(Meeting(System.currentTimeMillis(), client.trim(), phone.trim(), cemetery.trim(), date, time, task.trim(), reminder))
+    }) { Text("Сохранить") } }, dismissButton = { TextButton(onClick = close) { Text("Отмена") } })
+}
+
+private fun key(y: Int, m: Int, d: Int) = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
+private fun validDate(s: String) = try { val f = SimpleDateFormat("yyyy-MM-dd", Locale.US); f.isLenient = false; f.parse(s) != null } catch (_: Exception) { false }
+private fun validTime(s: String) = Regex("^([01]?[0-9]|2[0-3]):[0-5][0-9]$").matches(s)
+private fun save(ctx: Context, list: List<Meeting>) {
+    val a = JSONArray()
+    list.forEach { m -> a.put(JSONObject().apply {
+        put("id",m.id); put("client",m.client); put("phone",m.phone); put("cemetery",m.cemetery)
+        put("date",m.date); put("time",m.time); put("task",m.task); put("remind",m.remind)
+    }) }
+    ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).edit().putString("items", a.toString()).apply()
+}
+private fun load(ctx: Context): List<Meeting> = try {
+    val a = JSONArray(ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).getString("items", "[]"))
+    (0 until a.length()).map { i -> a.getJSONObject(i).let { o -> Meeting(o.getLong("id"),o.getString("client"),o.optString("phone"),o.optString("cemetery"),o.getString("date"),o.getString("time"),o.optString("task"),o.optInt("remind",60)) } }
+} catch (_: Exception) { emptyList() }
+
+private fun schedule(ctx: Context, m: Meeting) {
+    try {
+        val date = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse("${m.date} ${m.time}")!!.time - m.remind * 60000L
+        if (date <= System.currentTimeMillis()) return
+        val intent = Intent(ctx, ReminderReceiver::class.java).apply {
+            putExtra("client", m.client); putExtra("cemetery", m.cemetery); putExtra("time", m.time); putExtra("task", m.task)
+        }
+        val pending = PendingIntent.getBroadcast(ctx, m.id.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, date, pending)
+    } catch (_: Exception) { }
+}
+private fun cancel(ctx: Context, id: Long) {
+    val p = PendingIntent.getBroadcast(ctx, id.toInt(), Intent(ctx, ReminderReceiver::class.java), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+    if (p != null) ctx.getSystemService(AlarmManager::class.java).cancel(p)
+}
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val client = intent.getStringExtra("client") ?: "Встреча"
+        val body = listOf("Время: ${intent.getStringExtra("time") ?: ""}", intent.getStringExtra("cemetery") ?: "", intent.getStringExtra("task") ?: "").filter { it.isNotBlank() }.joinToString(" · ")
+        val n = Notification.Builder(context, "meetings").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Встреча: $client").setContentText(body).setAutoCancel(true).build()
+        context.getSystemService(NotificationManager::class.java).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), n)
+    }
+}

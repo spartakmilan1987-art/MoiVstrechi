@@ -10,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
@@ -24,6 +26,8 @@ class AlarmService : Service() {
     private var meetingExtras: Intent? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var vibrator: Vibrator? = null
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -101,11 +105,19 @@ class AlarmService : Service() {
 
     private fun startAlarmSound() {
         try {
+            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            audioManager = getSystemService(AudioManager::class.java)
+            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(attributes)
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener { }
+                .build()
+            audioManager?.requestAudioFocus(audioFocusRequest!!)
             val saved = getSharedPreferences("meetings", MODE_PRIVATE).getString("alarm_sound", null)
             val uri = saved?.let { Uri.parse(it) } ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             val selected = uri ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             player = MediaPlayer().apply {
-                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setAudioAttributes(attributes)
                 isLooping = true
                 val volume = this@AlarmService.getSharedPreferences("meetings", MODE_PRIVATE).getFloat("alarm_volume", 1f)
                 setVolume(volume, volume)
@@ -137,6 +149,9 @@ class AlarmService : Service() {
         player = null
         try { vibrator?.cancel() } catch (_: Exception) { }
         vibrator = null
+        try { audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
+        audioFocusRequest = null
+        audioManager = null
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) { }
         wakeLock = null
     }

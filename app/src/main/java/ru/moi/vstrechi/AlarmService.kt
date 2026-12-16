@@ -15,11 +15,14 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
 
 class AlarmService : Service() {
     private var player: MediaPlayer? = null
     private var meetingExtras: Intent? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var vibrator: Vibrator? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -39,6 +42,7 @@ class AlarmService : Service() {
         } catch (_: Exception) { }
         startForeground(NOTIFICATION_ID, buildNotification(intent))
         startAlarmSound()
+        startAlarmVibration()
         return START_STICKY
     }
 
@@ -81,6 +85,14 @@ class AlarmService : Service() {
             .build()
     }
 
+    private fun startAlarmVibration() {
+        if (!getSharedPreferences("meetings", MODE_PRIVATE).getBoolean("alarm_vibration", true)) return
+        try {
+            vibrator = getSystemService(Vibrator::class.java)
+            vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 900, 400, 900, 400, 1200), 0))
+        } catch (_: Exception) { }
+    }
+
     private fun startAlarmSound() {
         try {
             val saved = getSharedPreferences("meetings", MODE_PRIVATE).getString("alarm_sound", null)
@@ -117,6 +129,8 @@ class AlarmService : Service() {
         try { player?.stop() } catch (_: Exception) { }
         try { player?.release() } catch (_: Exception) { }
         player = null
+        try { vibrator?.cancel() } catch (_: Exception) { }
+        vibrator = null
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) { }
         wakeLock = null
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
@@ -127,13 +141,15 @@ class AlarmService : Service() {
         try { player?.stop() } catch (_: Exception) { }
         try { player?.release() } catch (_: Exception) { }
         player = null
+        try { vibrator?.cancel() } catch (_: Exception) { }
+        vibrator = null
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) { }
         wakeLock = null
         super.onDestroy()
     }
 
     companion object {
-        const val CHANNEL_ID = "meetings"
+        const val CHANNEL_ID = "meetings_alarm_v2"
         const val NOTIFICATION_ID = 7001
         const val ACTION_STOP = "ru.moi.vstrechi.action.STOP_ALARM"
         const val ACTION_SNOOZE = "ru.moi.vstrechi.action.SNOOZE_ALARM"

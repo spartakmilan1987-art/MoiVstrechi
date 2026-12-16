@@ -55,6 +55,8 @@ class MainActivity : ComponentActivity() {
         manager.deleteNotificationChannel("meetings")
         val channel = NotificationChannel("meetings", "Напоминания о встречах", NotificationManager.IMPORTANCE_HIGH)
         channel.setSound(null, null)
+        channel.enableVibration(true)
+        channel.vibrationPattern = longArrayOf(0, 900, 400, 900, 400, 1200)
         manager.createNotificationChannel(channel)
     }
 

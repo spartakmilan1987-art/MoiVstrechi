@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
@@ -35,12 +36,17 @@ class AlarmService : Service() {
                 return START_NOT_STICKY
             }
         }
+        releaseAlarmResources()
         meetingExtras = intent
         ensureChannel()
         try {
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MoiVstrechi:Alarm").apply { acquire(10 * 60 * 1000L) }
         } catch (_: Exception) { }
-        startForeground(NOTIFICATION_ID, buildNotification(intent))
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, buildNotification(intent), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(NOTIFICATION_ID, buildNotification(intent))
+        }
         startAlarmSound()
         startAlarmVibration()
         return START_STICKY
@@ -125,7 +131,7 @@ class AlarmService : Service() {
         }
     }
 
-    private fun stopAlarm() {
+    private fun releaseAlarmResources() {
         try { player?.stop() } catch (_: Exception) { }
         try { player?.release() } catch (_: Exception) { }
         player = null
@@ -133,18 +139,16 @@ class AlarmService : Service() {
         vibrator = null
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) { }
         wakeLock = null
+    }
+
+    private fun stopAlarm() {
+        releaseAlarmResources()
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
         stopSelf()
     }
 
     override fun onDestroy() {
-        try { player?.stop() } catch (_: Exception) { }
-        try { player?.release() } catch (_: Exception) { }
-        player = null
-        try { vibrator?.cancel() } catch (_: Exception) { }
-        vibrator = null
-        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) { }
-        wakeLock = null
+        releaseAlarmResources()
         super.onDestroy()
     }
 

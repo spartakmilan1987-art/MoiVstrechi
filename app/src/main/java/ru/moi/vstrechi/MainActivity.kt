@@ -80,7 +80,22 @@ class MainActivity : ComponentActivity() {
             val uri = data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
             getSharedPreferences("meetings", MODE_PRIVATE).edit().putString("alarm_sound", uri?.toString()).apply()
             createMeetingChannel()
+        } else if (requestCode == 42 && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                getSharedPreferences("meetings", MODE_PRIVATE).edit().putString("alarm_sound", uri.toString()).apply()
+            }
         }
+    }
+
+    fun chooseCustomAlarmSound() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, 42)
     }
 
     fun chooseAlarmSound() {
@@ -116,8 +131,9 @@ private fun CalendarScreen(ctx: Context) {
         Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Мои встречи", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { (ctx as? MainActivity)?.chooseAlarmSound() }) { Text("Звук 🔔") }
+                TextButton(onClick = { (ctx as? MainActivity)?.chooseAlarmSound() }) { Text("Системный звук 🔔") }
             }
+            TextButton(onClick = { (ctx as? MainActivity)?.chooseCustomAlarmSound() }) { Text("Выбрать свой аудиофайл") }
             if (android.os.Build.VERSION.SDK_INT >= 31 && !ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
                 TextButton(onClick = { (ctx as? MainActivity)?.requestExactAlarmPermission() }) { Text("Разрешить точные напоминания") }
             }

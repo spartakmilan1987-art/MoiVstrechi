@@ -89,6 +89,8 @@ class AlarmService : Service() {
             player = MediaPlayer().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 isLooping = true
+                val volume = getSharedPreferences("meetings", MODE_PRIVATE).getFloat("alarm_volume", 1f)
+                setVolume(volume, volume)
                 setWakeMode(this@AlarmService, PowerManager.PARTIAL_WAKE_LOCK)
                 setDataSource(this@AlarmService, selected)
                 prepare()

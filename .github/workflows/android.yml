@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [ main ]
+concurrency:
+  group: moi-vstrechi-android-build
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

@@ -2,6 +2,9 @@ package ru.moi.vstrechi
 
 import android.app.*
 import android.content.*
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -35,14 +38,45 @@ data class Meeting(val id: Long, val client: String, val phone: String, val ceme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel("meetings", "Напоминания о встречах", NotificationManager.IMPORTANCE_HIGH)
-        )
+        createMeetingChannel()
+
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 22)
         }
         setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Blue)) { CalendarScreen(this) } }
+    }
+
+    private fun createMeetingChannel() {
+        val prefs = getSharedPreferences("meetings", MODE_PRIVATE)
+        val saved = prefs.getString("alarm_sound", null)
+        val sound = saved?.let { Uri.parse(it) } ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.deleteNotificationChannel("meetings")
+        val channel = NotificationChannel("meetings", "Напоминания о встречах", NotificationManager.IMPORTANCE_HIGH)
+        channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        manager.createNotificationChannel(channel)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 41 && resultCode == RESULT_OK) {
+            val uri = data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            getSharedPreferences("meetings", MODE_PRIVATE).edit().putString("alarm_sound", uri?.toString()).apply()
+            createMeetingChannel()
+        }
+    }
+
+    fun chooseAlarmSound() {
+        val current = getSharedPreferences("meetings", MODE_PRIVATE).getString("alarm_sound", null)
+        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Выбери звук напоминания")
+            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, current?.let { Uri.parse(it) })
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+        }
+        startActivityForResult(intent, 41)
     }
 }
 
@@ -64,7 +98,10 @@ private fun CalendarScreen(ctx: Context) {
         floatingActionButton = { FloatingActionButton(onClick = { editing = true }) { Icon(Icons.Default.Add, "Добавить встречу") } }
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
-            Text("Мои встречи", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Мои встречи", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { (ctx as? MainActivity)?.chooseAlarmSound() }) { Text("Звук 🔔") }
+            }
             Spacer(Modifier.height(12.dp))
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(12.dp)) {

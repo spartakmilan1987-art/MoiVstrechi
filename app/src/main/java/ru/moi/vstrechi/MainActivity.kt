@@ -278,13 +278,33 @@ private fun MeetingEditor(defaultDate: String, close: () -> Unit, saveMeeting: (
     var time by remember { mutableStateOf("10:00") }
     var task by remember { mutableStateOf("") }
     var reminder by remember { mutableIntStateOf(60) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+
+    val parsedDate = remember(date) {
+        try {
+            val f = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false; timeZone = TimeZone.getTimeZone("UTC") }
+            f.parse(date)
+        } catch (_: Exception) { null }
+    }
+    val initialDateMillis = parsedDate?.time ?: System.currentTimeMillis()
+    val dateState = rememberDatePickerState(initialSelectedDateMillis = initialDateMillis)
+    val timeParts = time.split(":")
+    val initialHour = timeParts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 10
+    val initialMinute = timeParts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+    val timeState = rememberTimePickerState(initialHour = initialHour, initialMinute = initialMinute, is24Hour = true)
+
     AlertDialog(onDismissRequest = close, title = { Text("Новая встреча") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(client, { client = it }, label = { Text("Имя клиента *") })
             OutlinedTextField(phone, { phone = it }, label = { Text("Телефон") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
             OutlinedTextField(cemetery, { cemetery = it }, label = { Text("Кладбище") })
-            OutlinedTextField(date, { date = it }, label = { Text("Дата ГГГГ-ММ-ДД") })
-            OutlinedTextField(time, { time = it }, label = { Text("Время ЧЧ:ММ") })
+            OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Дата: " + (parsedDate?.let { SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(it) } ?: date))
+            }
+            OutlinedButton(onClick = { showTimePicker = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Время: $time")
+            }
             OutlinedTextField(task, { task = it }, label = { Text("Что нужно сделать / померить") }, minLines = 2)
             Text("Напомнить заранее")
             listOf(15, 60, 1440, 0).forEach { n ->
@@ -297,6 +317,39 @@ private fun MeetingEditor(defaultDate: String, close: () -> Unit, saveMeeting: (
     }, confirmButton = { TextButton(onClick = {
         if (client.isNotBlank() && validDate(date) && validTime(time)) saveMeeting(Meeting(System.currentTimeMillis(), client.trim(), phone.trim(), cemetery.trim(), date, time, task.trim(), reminder))
     }) { Text("Сохранить") } }, dismissButton = { TextButton(onClick = close) { Text("Отмена") } })
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dateState.selectedDateMillis?.let { millis ->
+                        val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US).apply { timeInMillis = millis }
+                        date = String.format(Locale.US, "%04d-%02d-%02d", calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH) + 1, calendar.get(Calendar.DAY_OF_MONTH))
+                    }
+                    showDatePicker = false
+                }) { Text("Выбрать") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Отмена") } }
+        ) {
+            DatePicker(state = dateState, title = { Text("Выбери дату") }, headline = { Text("День, месяц и год") })
+        }
+    }
+
+    if (showTimePicker) {
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Выбери время") },
+            text = { TimePicker(state = timeState, layoutType = TimePickerLayoutType.Vertical) },
+            confirmButton = {
+                TextButton(onClick = {
+                    time = String.format(Locale.US, "%02d:%02d", timeState.hour, timeState.minute)
+                    showTimePicker = false
+                }) { Text("Выбрать") }
+            },
+            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Отмена") } }
+        )
+    }
 }
 
 private fun key(y: Int, m: Int, d: Int) = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)

@@ -77,7 +77,6 @@ class MainActivity : ComponentActivity() {
     private fun createMeetingChannel() {
         val prefs = getSharedPreferences("meetings", MODE_PRIVATE)
         val saved = prefs.getString("alarm_sound", null)
-        val sound = saved?.let { Uri.parse(it) } ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         val manager = getSystemService(NotificationManager::class.java)
         manager.deleteNotificationChannel("meetings")
         val channel = NotificationChannel("meetings", "Напоминания о встречах", NotificationManager.IMPORTANCE_HIGH)
@@ -307,9 +306,9 @@ private fun schedule(ctx: Context, m: Meeting) {
         }
         val pending = PendingIntent.getBroadcast(ctx, m.id.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val alarm = ctx.getSystemService(AlarmManager::class.java)
-        if (android.os.Build.VERSION.SDK_INT >= 31 && alarm.canScheduleExactAlarms()) {
+        try {
             alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-        } else {
+        } catch (_: SecurityException) {
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
         }
     } catch (_: Exception) { }
@@ -320,6 +319,10 @@ private fun cancel(ctx: Context, id: Long) {
 }
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            load(context).forEach { schedule(context, it) }
+            return
+        }
         val serviceIntent = Intent(context, AlarmService::class.java).apply {
             putExtras(intent)
         }

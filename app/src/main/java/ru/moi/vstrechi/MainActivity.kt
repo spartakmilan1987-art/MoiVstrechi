@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
@@ -148,6 +149,7 @@ private fun CalendarScreen(ctx: Context) {
     var alarmVolume by remember { mutableFloatStateOf(ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).getFloat("alarm_volume", 1f)) }
     var alarmVibration by remember { mutableStateOf(ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).getBoolean("alarm_vibration", true)) }
     var editing by remember { mutableStateOf(false) }
+    var optionsOpen by remember { mutableStateOf(false) }
     val monthTitle = remember(month, year) {
         Calendar.getInstance().apply { set(year, month, 1) }.let {
             SimpleDateFormat("LLLL yyyy", Locale("ru")).format(it.time).replaceFirstChar { c -> c.uppercase() }
@@ -159,23 +161,7 @@ private fun CalendarScreen(ctx: Context) {
         Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Мои встречи", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { (ctx as? MainActivity)?.chooseAlarmSound() }) { Text("Системный звук 🔔") }
-            }
-            Row {
-                TextButton(onClick = { (ctx as? MainActivity)?.chooseCustomAlarmSound() }) { Text("Свой аудиофайл") }
-                TextButton(onClick = { (ctx as? MainActivity)?.previewAlarmSound() }) { Text("Проверить звук") }
-            }
-            Text("Громкость сигнала: ${(alarmVolume * 100).toInt()}%")
-            Slider(value = alarmVolume, onValueChange = { alarmVolume = it; ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).edit().putFloat("alarm_volume", it).apply() }, valueRange = 0f..1f)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = alarmVibration, onCheckedChange = { alarmVibration = it; (ctx as? MainActivity)?.setAlarmVibration(it) })
-                Text("Вибрация при напоминании")
-            }
-            if (android.os.Build.VERSION.SDK_INT >= 34 && !ctx.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) {
-                TextButton(onClick = { (ctx as? MainActivity)?.requestFullScreenPermission() }) { Text("Разрешить полноэкранный будильник") }
-            }
-            if (android.os.Build.VERSION.SDK_INT >= 31 && !ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
-                TextButton(onClick = { (ctx as? MainActivity)?.requestExactAlarmPermission() }) { Text("Разрешить точные напоминания") }
+                TextButton(onClick = { optionsOpen = true }) { Text("Опции ⚙") }
             }
             Spacer(Modifier.height(12.dp))
             Card(shape = RoundedCornerShape(20.dp)) {
@@ -227,16 +213,55 @@ private fun CalendarScreen(ctx: Context) {
                 items(shown, key = { it.id }) { m ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
-                            Text("${m.client} · ${m.time}", fontWeight = FontWeight.Bold)
-                            if (m.phone.isNotBlank()) Text(m.phone)
-                            if (m.cemetery.isNotBlank()) Text("Кладбище: ${m.cemetery}")
-                            if (m.task.isNotBlank()) Text("Что сделать: ${m.task}")
+                            val meetingMoment = try {
+                                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse("${m.date} ${m.time}")?.time ?: 0L
+                            } catch (_: Exception) { 0L }
+                            val isPast = meetingMoment in 1 until System.currentTimeMillis()
+                            val titleColor = if (isPast) Color.Gray else Color(0xFF176B45)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${m.client} · ${m.time}", Modifier.weight(1f), fontWeight = FontWeight.Bold,
+                                    color = titleColor, textDecoration = if (isPast) TextDecoration.LineThrough else TextDecoration.None)
+                                Surface(color = if (isPast) Color(0xFFECEFF1) else Color(0xFFE4F4EA), shape = RoundedCornerShape(20.dp)) {
+                                    Text(if (isPast) "Завершена" else "Предстоит", Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        color = titleColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            if (m.phone.isNotBlank()) Text(m.phone, color = if (isPast) Color.Gray else Color.Unspecified)
+                            if (m.cemetery.isNotBlank()) Text("Кладбище: ${m.cemetery}", color = if (isPast) Color.Gray else Color.Unspecified)
+                            if (m.task.isNotBlank()) Text("Что сделать: ${m.task}", color = if (isPast) Color.Gray else Color.Unspecified)
                             TextButton(onClick = { entries.remove(m); save(ctx, entries); cancel(ctx, m.id) }) { Text("Удалить", color = Color.Red) }
                         }
                     }
                 }
             }
         }
+    }
+    if (optionsOpen) {
+        AlertDialog(
+            onDismissRequest = { optionsOpen = false },
+            title = { Text("Опции") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Звук и напоминания", fontWeight = FontWeight.Bold)
+                    OutlinedButton(onClick = { (ctx as? MainActivity)?.chooseAlarmSound() }, Modifier.fillMaxWidth()) { Text("Выбрать системный звук") }
+                    OutlinedButton(onClick = { (ctx as? MainActivity)?.chooseCustomAlarmSound() }, Modifier.fillMaxWidth()) { Text("Выбрать свой аудиофайл") }
+                    OutlinedButton(onClick = { (ctx as? MainActivity)?.previewAlarmSound() }, Modifier.fillMaxWidth()) { Text("Проверить звук") }
+                    Text("Громкость сигнала: ${(alarmVolume * 100).toInt()}%")
+                    Slider(value = alarmVolume, onValueChange = { alarmVolume = it; ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).edit().putFloat("alarm_volume", it).apply() }, valueRange = 0f..1f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = alarmVibration, onCheckedChange = { alarmVibration = it; (ctx as? MainActivity)?.setAlarmVibration(it) })
+                        Text("Вибрация при напоминании")
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= 34 && !ctx.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) {
+                        TextButton(onClick = { (ctx as? MainActivity)?.requestFullScreenPermission() }) { Text("Разрешить полноэкранный будильник") }
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= 31 && !ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
+                        TextButton(onClick = { (ctx as? MainActivity)?.requestExactAlarmPermission() }) { Text("Разрешить точные напоминания") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { optionsOpen = false }) { Text("Готово") } }
+        )
     }
     if (editing) MeetingEditor(selected, { editing = false }) { m ->
         entries.removeAll { it.id == m.id }

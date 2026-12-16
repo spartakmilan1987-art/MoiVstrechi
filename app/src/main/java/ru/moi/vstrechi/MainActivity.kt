@@ -37,6 +37,8 @@ private val Blue = Color(0xFF245C9A)
 data class Meeting(val id: Long, val client: String, val phone: String, val cemetery: String, val date: String, val time: String, val task: String, val remind: Int)
 
 class MainActivity : ComponentActivity() {
+    private var previewRingtone: android.media.Ringtone? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createMeetingChannel()
@@ -89,6 +91,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    fun previewAlarmSound() {
+        try {
+            previewRingtone?.stop()
+            val saved = getSharedPreferences("meetings", MODE_PRIVATE).getString("alarm_sound", null)
+            val uri = saved?.let { Uri.parse(it) } ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            previewRingtone = uri?.let { RingtoneManager.getRingtone(this, it) }
+            previewRingtone?.play()
+        } catch (_: Exception) { }
+    }
+
+    override fun onDestroy() {
+        try { previewRingtone?.stop() } catch (_: Exception) { }
+        previewRingtone = null
+        super.onDestroy()
+    }
+
     fun chooseCustomAlarmSound() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -119,6 +137,7 @@ private fun CalendarScreen(ctx: Context) {
     var year by remember { mutableIntStateOf(now.get(Calendar.YEAR)) }
     var selected by remember { mutableStateOf(key(year, month, now.get(Calendar.DAY_OF_MONTH))) }
     var query by remember { mutableStateOf("") }
+    var alarmVolume by remember { mutableFloatStateOf(ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).getFloat("alarm_volume", 1f)) }
     var editing by remember { mutableStateOf(false) }
     val monthTitle = remember(month, year) {
         Calendar.getInstance().apply { set(year, month, 1) }.let {
@@ -133,7 +152,12 @@ private fun CalendarScreen(ctx: Context) {
                 Text("Мои встречи", fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 TextButton(onClick = { (ctx as? MainActivity)?.chooseAlarmSound() }) { Text("Системный звук 🔔") }
             }
-            TextButton(onClick = { (ctx as? MainActivity)?.chooseCustomAlarmSound() }) { Text("Выбрать свой аудиофайл") }
+            Row {
+                TextButton(onClick = { (ctx as? MainActivity)?.chooseCustomAlarmSound() }) { Text("Свой аудиофайл") }
+                TextButton(onClick = { (ctx as? MainActivity)?.previewAlarmSound() }) { Text("Проверить звук") }
+            }
+            Text("Громкость сигнала: ${(alarmVolume * 100).toInt()}%")
+            Slider(value = alarmVolume, onValueChange = { alarmVolume = it; ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).edit().putFloat("alarm_volume", it).apply() }, valueRange = 0f..1f)
             if (android.os.Build.VERSION.SDK_INT >= 31 && !ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
                 TextButton(onClick = { (ctx as? MainActivity)?.requestExactAlarmPermission() }) { Text("Разрешить точные напоминания") }
             }

@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.deleteNotificationChannel("meetings")
         val channel = NotificationChannel("meetings", "Напоминания о встречах", NotificationManager.IMPORTANCE_HIGH)
-        channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        channel.setSound(null, null)
         manager.createNotificationChannel(channel)
     }
 
@@ -217,13 +217,22 @@ private fun load(ctx: Context): List<Meeting> = try {
 
 private fun schedule(ctx: Context, m: Meeting) {
     try {
-        val date = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse("${m.date} ${m.time}")!!.time - m.remind * 60000L
-        if (date <= System.currentTimeMillis()) return
+        val triggerAt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse("${m.date} ${m.time}")!!.time - m.remind * 60000L
+        if (triggerAt <= System.currentTimeMillis()) return
         val intent = Intent(ctx, ReminderReceiver::class.java).apply {
-            putExtra("client", m.client); putExtra("cemetery", m.cemetery); putExtra("time", m.time); putExtra("task", m.task)
+            putExtra("meetingId", m.id)
+            putExtra("client", m.client)
+            putExtra("cemetery", m.cemetery)
+            putExtra("time", m.time)
+            putExtra("task", m.task)
         }
         val pending = PendingIntent.getBroadcast(ctx, m.id.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, date, pending)
+        val alarm = ctx.getSystemService(AlarmManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 31 && alarm.canScheduleExactAlarms()) {
+            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        } else {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        }
     } catch (_: Exception) { }
 }
 private fun cancel(ctx: Context, id: Long) {
@@ -232,9 +241,10 @@ private fun cancel(ctx: Context, id: Long) {
 }
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val client = intent.getStringExtra("client") ?: "Встреча"
-        val body = listOf("Время: ${intent.getStringExtra("time") ?: ""}", intent.getStringExtra("cemetery") ?: "", intent.getStringExtra("task") ?: "").filter { it.isNotBlank() }.joinToString(" · ")
-        val n = Notification.Builder(context, "meetings").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Встреча: $client").setContentText(body).setAutoCancel(true).build()
-        context.getSystemService(NotificationManager::class.java).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), n)
+        val serviceIntent = Intent(context, AlarmService::class.java).apply {
+            putExtras(intent)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(serviceIntent)
+        else context.startService(serviceIntent)
     }
 }

@@ -57,6 +57,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    fun requestFullScreenPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+        }
+    }
+
+    fun setAlarmVibration(enabled: Boolean) {
+        getSharedPreferences("meetings", MODE_PRIVATE).edit().putBoolean("alarm_vibration", enabled).apply()
+        createMeetingChannel()
+    }
+
     fun requestExactAlarmPermission() {
         if (android.os.Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
             startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
@@ -71,8 +82,9 @@ class MainActivity : ComponentActivity() {
         manager.deleteNotificationChannel("meetings")
         val channel = NotificationChannel("meetings", "Напоминания о встречах", NotificationManager.IMPORTANCE_HIGH)
         channel.setSound(null, null)
-        channel.enableVibration(true)
-        channel.vibrationPattern = longArrayOf(0, 900, 400, 900, 400, 1200)
+        val vibration = prefs.getBoolean("alarm_vibration", true)
+        channel.enableVibration(vibration)
+        if (vibration) channel.vibrationPattern = longArrayOf(0, 900, 400, 900, 400, 1200)
         manager.createNotificationChannel(channel)
     }
 
@@ -138,6 +150,7 @@ private fun CalendarScreen(ctx: Context) {
     var selected by remember { mutableStateOf(key(year, month, now.get(Calendar.DAY_OF_MONTH))) }
     var query by remember { mutableStateOf("") }
     var alarmVolume by remember { mutableFloatStateOf(ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).getFloat("alarm_volume", 1f)) }
+    var alarmVibration by remember { mutableStateOf(ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).getBoolean("alarm_vibration", true)) }
     var editing by remember { mutableStateOf(false) }
     val monthTitle = remember(month, year) {
         Calendar.getInstance().apply { set(year, month, 1) }.let {
@@ -158,6 +171,13 @@ private fun CalendarScreen(ctx: Context) {
             }
             Text("Громкость сигнала: ${(alarmVolume * 100).toInt()}%")
             Slider(value = alarmVolume, onValueChange = { alarmVolume = it; ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).edit().putFloat("alarm_volume", it).apply() }, valueRange = 0f..1f)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = alarmVibration, onCheckedChange = { alarmVibration = it; (ctx as? MainActivity)?.setAlarmVibration(it) })
+                Text("Вибрация при напоминании")
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 34 && !ctx.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) {
+                TextButton(onClick = { (ctx as? MainActivity)?.requestFullScreenPermission() }) { Text("Разрешить полноэкранный будильник") }
+            }
             if (android.os.Build.VERSION.SDK_INT >= 31 && !ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
                 TextButton(onClick = { (ctx as? MainActivity)?.requestExactAlarmPermission() }) { Text("Разрешить точные напоминания") }
             }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -58,8 +59,8 @@ private fun AlarmScreen(client: String, time: String, cemetery: String, task: St
         if (cemetery.isNotBlank()) Text("Кладбище: $cemetery", modifier = Modifier.padding(top = 12.dp))
         if (task.isNotBlank()) Text("Что сделать: $task", modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(36.dp))
-        Button(onClick = snooze, modifier = Modifier.fillMaxSize().weight(1f, fill = false)) { Text("Отложить на 5 минут") }
+        Button(onClick = snooze, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Отложить на 5 минут") }
         Spacer(Modifier.height(12.dp))
-        Button(onClick = stop, modifier = Modifier.fillMaxSize().weight(1f, fill = false)) { Text("Отключить будильник") }
+        Button(onClick = stop, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Отключить будильник") }
     }
 }

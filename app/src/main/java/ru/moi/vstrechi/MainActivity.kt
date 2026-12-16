@@ -6,6 +6,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
@@ -45,6 +46,19 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 22)
         }
         setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Blue)) { CalendarScreen(this) } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (android.os.Build.VERSION.SDK_INT >= 31 && getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
+            load(this).forEach { schedule(this, it) }
+        }
+    }
+
+    fun requestExactAlarmPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
+            startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+        }
     }
 
     private fun createMeetingChannel() {
@@ -103,6 +117,9 @@ private fun CalendarScreen(ctx: Context) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Мои встречи", fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 TextButton(onClick = { (ctx as? MainActivity)?.chooseAlarmSound() }) { Text("Звук 🔔") }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 31 && !ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
+                TextButton(onClick = { (ctx as? MainActivity)?.requestExactAlarmPermission() }) { Text("Разрешить точные напоминания") }
             }
             Spacer(Modifier.height(12.dp))
             Card(shape = RoundedCornerShape(20.dp)) {

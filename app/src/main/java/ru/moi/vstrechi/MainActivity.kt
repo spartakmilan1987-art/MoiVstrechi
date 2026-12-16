@@ -269,6 +269,7 @@ private fun CalendarScreen(ctx: Context) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MeetingEditor(defaultDate: String, close: () -> Unit, saveMeeting: (Meeting) -> Unit) {
     var client by remember { mutableStateOf("") }

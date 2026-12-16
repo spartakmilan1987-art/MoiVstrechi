@@ -75,8 +75,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun createMeetingChannel() {
-        val prefs = getSharedPreferences("meetings", MODE_PRIVATE)
-        val saved = prefs.getString("alarm_sound", null)
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel("meetings_alarm_v2") == null) {
             val channel = NotificationChannel("meetings_alarm_v2", "Будильник встреч", NotificationManager.IMPORTANCE_HIGH)

@@ -14,10 +14,12 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 
 class AlarmService : Service() {
     private var player: MediaPlayer? = null
     private var meetingExtras: Intent? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -32,6 +34,9 @@ class AlarmService : Service() {
         }
         meetingExtras = intent
         ensureChannel()
+        try {
+            wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MoiVstrechi:Alarm").apply { acquire(10 * 60 * 1000L) }
+        } catch (_: Exception) { }
         startForeground(NOTIFICATION_ID, buildNotification(intent))
         startAlarmSound()
         return START_STICKY
@@ -84,6 +89,7 @@ class AlarmService : Service() {
             player = MediaPlayer().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 isLooping = true
+                setWakeMode(this@AlarmService, PowerManager.PARTIAL_WAKE_LOCK)
                 setDataSource(this@AlarmService, selected)
                 prepare()
                 start()
@@ -94,6 +100,7 @@ class AlarmService : Service() {
                 if (fallback != null) player = MediaPlayer().apply {
                     setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                     isLooping = true
+                    setWakeMode(this@AlarmService, PowerManager.PARTIAL_WAKE_LOCK)
                     setDataSource(this@AlarmService, fallback)
                     prepare()
                     start()
@@ -106,6 +113,8 @@ class AlarmService : Service() {
         try { player?.stop() } catch (_: Exception) { }
         try { player?.release() } catch (_: Exception) { }
         player = null
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) { }
+        wakeLock = null
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
         stopSelf()
     }
@@ -114,6 +123,8 @@ class AlarmService : Service() {
         try { player?.stop() } catch (_: Exception) { }
         try { player?.release() } catch (_: Exception) { }
         player = null
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) { }
+        wakeLock = null
         super.onDestroy()
     }
 

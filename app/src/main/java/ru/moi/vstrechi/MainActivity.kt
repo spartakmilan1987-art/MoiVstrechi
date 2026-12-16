@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        MeetingWidgetProvider.updateAll(this)
         if (android.os.Build.VERSION.SDK_INT >= 31 && getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
             load(this).forEach { schedule(this, it) }
         }
@@ -278,7 +279,7 @@ private fun MeetingEditor(defaultDate: String, close: () -> Unit, saveMeeting: (
     var date by remember { mutableStateOf(defaultDate) }
     var time by remember { mutableStateOf("10:00") }
     var task by remember { mutableStateOf("") }
-    var reminder by remember { mutableIntStateOf(60) }
+    var reminder by remember { mutableIntStateOf(1) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
@@ -308,10 +309,10 @@ private fun MeetingEditor(defaultDate: String, close: () -> Unit, saveMeeting: (
             }
             OutlinedTextField(task, { task = it }, label = { Text("Что нужно сделать / померить") }, minLines = 2)
             Text("Напомнить заранее")
-            listOf(15, 60, 1440, 0).forEach { n ->
+            listOf(1, 0).forEach { n ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(reminder == n, { reminder = n })
-                    Text(when(n) { 15 -> "За 15 минут"; 60 -> "За 1 час"; 1440 -> "За 1 день"; else -> "В момент встречи" })
+                    Text(if (n == 1) "За 1 минуту" else "В момент встречи")
                 }
             }
         }
@@ -363,6 +364,7 @@ private fun save(ctx: Context, list: List<Meeting>) {
         put("date",m.date); put("time",m.time); put("task",m.task); put("remind",m.remind)
     }) }
     ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).edit().putString("items", a.toString()).apply()
+    MeetingWidgetProvider.updateAll(ctx)
 }
 private fun load(ctx: Context): List<Meeting> = try {
     val a = JSONArray(ctx.getSharedPreferences("meetings", Context.MODE_PRIVATE).getString("items", "[]"))

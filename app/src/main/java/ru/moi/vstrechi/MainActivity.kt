@@ -78,13 +78,12 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("meetings", MODE_PRIVATE)
         val saved = prefs.getString("alarm_sound", null)
         val manager = getSystemService(NotificationManager::class.java)
-        manager.deleteNotificationChannel("meetings")
-        val channel = NotificationChannel("meetings", "Напоминания о встречах", NotificationManager.IMPORTANCE_HIGH)
-        channel.setSound(null, null)
-        val vibration = prefs.getBoolean("alarm_vibration", true)
-        channel.enableVibration(vibration)
-        if (vibration) channel.vibrationPattern = longArrayOf(0, 900, 400, 900, 400, 1200)
-        manager.createNotificationChannel(channel)
+        if (manager.getNotificationChannel("meetings_alarm_v2") == null) {
+            val channel = NotificationChannel("meetings_alarm_v2", "Будильник встреч", NotificationManager.IMPORTANCE_HIGH)
+            channel.setSound(null, null)
+            channel.enableVibration(false)
+            manager.createNotificationChannel(channel)
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
